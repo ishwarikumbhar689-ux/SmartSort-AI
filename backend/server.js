@@ -2,6 +2,8 @@ const path = require('path');
 const dns = require('node:dns');
 
 dns.setDefaultResultOrder('ipv4first');
+// Use public DNS so the mongodb+srv:// lookup isn't refused by your network
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 require('dotenv').config({ path: path.join(__dirname, '.env'), override: true });
 
