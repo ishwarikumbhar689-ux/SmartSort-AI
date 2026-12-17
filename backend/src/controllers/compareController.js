@@ -4,11 +4,15 @@ const ai = process.env.GEMINI_API_KEY
   ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
   : null;
 
-// Gemini models, tried in order
+// Gemini models, tried in order. Unavailable names are skipped automatically.
 const MODELS = [
   'gemini-3.8-flash',
   'gemini-flash-latest',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
 ];
+
+const ATTEMPTS_PER_MODEL = 2;
 
 // In-memory cache to avoid redundant API calls
 const compareCache = new Map();
@@ -93,45 +97,51 @@ const responseSchema = {
   ],
 };
 
+function isBusyError(err) {
+  const msg = err?.message || '';
+  return err?.status === 503 || /503|overloaded|unavailable|high demand/i.test(msg);
+}
+
 async function callGeminiWithFallback(prompt) {
   let lastError = null;
 
   for (const modelName of MODELS) {
-    try {
-      console.log(`[Gemini Request] Attempting with model: ${modelName}...`);
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: responseSchema,
-        },
-      });
+    for (let attempt = 1; attempt <= ATTEMPTS_PER_MODEL; attempt++) {
+      try {
+        console.log(`[Gemini Request] ${modelName} (attempt ${attempt})...`);
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: responseSchema,
+          },
+        });
 
-      const text = response.text;
-      if (!text) throw new SyntaxError('Empty response from model');
-      return JSON.parse(text);
-    } catch (err) {
-      lastError = err;
-      const msg = err?.message || '';
-      const status = err?.status;
+        const text = response.text;
+        if (!text) throw new SyntaxError('Empty response from model');
+        return JSON.parse(text);
+      } catch (err) {
+        lastError = err;
+        const msg = err?.message || '';
+        const status = err?.status;
 
-      const isRateLimit = status === 429 || /429/.test(msg);
-      const isNotFound = status === 404 || /not found/i.test(msg);
-      const isTemporary =
-        status === 500 || status === 503 || /503|overloaded|unavailable/i.test(msg);
-      const isBadOutput = err instanceof SyntaxError;
+        const isRateLimit = status === 429 || /429/.test(msg);
+        const isNotFound = status === 404 || /not found|no longer available/i.test(msg);
+        const isTemporary =
+          status === 500 || status === 503 || /503|overloaded|unavailable|high demand|fetch failed/i.test(msg);
+        const isBadOutput = err instanceof SyntaxError;
 
-      if (isRateLimit || isTemporary) {
-        console.warn(`⚠️ ${modelName} busy (${status || 'error'}). Trying next model...`);
-        await sleep(1500);
-      } else if (isNotFound || isBadOutput) {
-        console.warn(
-          `⚠️ ${modelName} unusable (${isNotFound ? 'not found' : 'bad output'}). Trying next model...`
-        );
-      } else {
-        // Non-recoverable error (e.g. invalid API key, invalid request)
-        throw err;
+        if (isNotFound) {
+          console.warn(`⚠️ ${modelName} not available. Skipping.`);
+          break; // go to next model
+        }
+        if (isRateLimit || isTemporary || isBadOutput) {
+          console.warn(`⚠️ ${modelName} busy/failed (${status || 'error'}).`);
+          if (attempt < ATTEMPTS_PER_MODEL) await sleep(2000 * attempt);
+          continue; // retry same model, then move on
+        }
+        throw err; // real error (invalid key, bad request)
       }
     }
   }
@@ -198,8 +208,14 @@ INSTRUCTIONS:
       });
     }
 
+    if (isBusyError(err)) {
+      return res.status(503).json({
+        error: 'The AI is busy right now. Please try again in a minute.',
+      });
+    }
+
     return res.status(500).json({
-      error: `Failed to generate comparison: ${err?.message || 'unknown error'}`,
+      error: 'Failed to generate comparison. Please try again.',
     });
   }
 }
