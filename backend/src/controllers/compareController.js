@@ -6,9 +6,8 @@ const ai = process.env.GEMINI_API_KEY
 
 // Gemini models, tried in order
 const MODELS = [
+  'gemini-3.8-flash',
   'gemini-flash-latest',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
 ];
 
 // In-memory cache to avoid redundant API calls
