@@ -247,6 +247,81 @@ function esc(str){
   return d.innerHTML;
 }
 
+/* ---------------- Charts (radar + bars, pure SVG/CSS, no libraries) ---------------- */
+function cleanCriteria(list){
+  if(!Array.isArray(list)) return [];
+  return list
+    .map(c => ({
+      criterion: String(c?.criterion || '').trim().slice(0, 28),
+      a: Math.min(10, Math.max(0, Number(c?.scoreA))),
+      b: Math.min(10, Math.max(0, Number(c?.scoreB)))
+    }))
+    .filter(c => c.criterion && Number.isFinite(c.a) && Number.isFinite(c.b))
+    .slice(0, 8);
+}
+
+function radarSVG(items){
+  const cx = 200, cy = 170, R = 105, n = items.length;
+  const pt = (i, v) => {
+    const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    const r = (v / 10) * R;
+    return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+  };
+  const poly = (vals) => vals.map((v, i) => pt(i, v).map(x => x.toFixed(1)).join(',')).join(' ');
+
+  const rings = [2, 4, 6, 8, 10]
+    .map(v => `<polygon class="radar-ring" points="${poly(items.map(() => v))}"/>`).join('');
+  const axes = items.map((_, i) => {
+    const [x, y] = pt(i, 10);
+    return `<line class="radar-axis" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+  }).join('');
+  const labels = items.map((it, i) => {
+    const [x, y] = pt(i, 10);
+    const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    const lx = cx + (R + 16) * Math.cos(ang);
+    const ly = cy + (R + 16) * Math.sin(ang);
+    const anchor = Math.abs(Math.cos(ang)) < 0.2 ? 'middle' : (Math.cos(ang) > 0 ? 'start' : 'end');
+    const dy = Math.sin(ang) > 0.5 ? 10 : (Math.sin(ang) < -0.5 ? -2 : 4);
+    return `<text class="radar-label" x="${lx.toFixed(1)}" y="${(ly + dy).toFixed(1)}" text-anchor="${anchor}">${esc(it.criterion)}</text>`;
+  }).join('');
+  const dotsA = items.map((it, i) => { const [x, y] = pt(i, it.a); return `<circle class="radar-dot a" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5"/>`; }).join('');
+  const dotsB = items.map((it, i) => { const [x, y] = pt(i, it.b); return `<circle class="radar-dot b" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5"/>`; }).join('');
+
+  return `<svg class="radar-svg" viewBox="0 0 400 340" role="img" aria-label="Radar chart comparing the two products across criteria">
+    ${rings}${axes}
+    <polygon class="radar-area a" points="${poly(items.map(i => i.a))}"/>
+    <polygon class="radar-area b" points="${poly(items.map(i => i.b))}"/>
+    ${dotsA}${dotsB}${labels}
+  </svg>`;
+}
+
+function buildCharts(data, nameA, nameB){
+  const items = cleanCriteria(data.criteriaScores);
+  if(items.length < 3) return '';   // radar needs at least 3 axes
+
+  const bars = items.map(it => `
+    <div class="cmp-row">
+      <div class="cmp-label">${esc(it.criterion)}</div>
+      <div class="cmp-line"><span class="cmp-tag a">A</span>
+        <div class="cmp-track"><div class="cmp-fill a" style="width:${it.a * 10}%"></div></div>
+        <span class="cmp-val a">${it.a.toFixed(1)}</span></div>
+      <div class="cmp-line"><span class="cmp-tag b">B</span>
+        <div class="cmp-track"><div class="cmp-fill b" style="width:${it.b * 10}%"></div></div>
+        <span class="cmp-val b">${it.b.toFixed(1)}</span></div>
+    </div>`).join('');
+
+  return `
+    <div class="card">
+      <div class="block-title">Score Breakdown</div>
+      <div class="chart-legend">
+        <span><i class="lg a"></i>${nameA}</span>
+        <span><i class="lg b"></i>${nameB}</span>
+      </div>
+      <div class="chart-wrap">${radarSVG(items)}</div>
+      <div class="cmp-bars">${bars}</div>
+    </div>`;
+}
+
 function renderResults(data){
   const nameA = esc(currentInputs?.productA || 'Product A');
   const nameB = esc(currentInputs?.productB || 'Product B');
@@ -277,6 +352,8 @@ function renderResults(data){
   // Render Best For tags/strings
   const bestForA = Array.isArray(data.bestFor?.productA) ? data.bestFor.productA.join(', ') : (data.bestFor?.productA || '');
   const bestForB = Array.isArray(data.bestFor?.productB) ? data.bestFor.productB.join(', ') : (data.bestFor?.productB || '');
+
+  const chartsHTML = buildCharts(data, nameA, nameB);
 
   // "Based on your preferences" card
   const inp = currentInputs || {};
@@ -321,6 +398,8 @@ function renderResults(data){
         </div>
       </div>
     </div>
+
+    ${chartsHTML}
 
     <!-- Comparison Table -->
     <div class="card">

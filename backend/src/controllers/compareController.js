@@ -43,6 +43,18 @@ const responseSchema = {
     },
     aiSummary: { type: Type.STRING },
     verdictNote: { type: Type.STRING },
+    criteriaScores: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          criterion: { type: Type.STRING },
+          scoreA: { type: Type.NUMBER },
+          scoreB: { type: Type.NUMBER },
+        },
+        required: ['criterion', 'scoreA', 'scoreB'],
+      },
+    },
     prosCons: {
       type: Type.OBJECT,
       properties: {
@@ -225,6 +237,7 @@ INSTRUCTIONS:
 4. If a budget is given, prefer the product that fits it, and say clearly if either product goes over budget.
 5. If user priorities are given, weight the scores and the winner by them (5 = very important, 0 = not important). Ignore priorities that do not apply to this product category.
 6. In "verdictNote", write 1-2 sentences explaining how the budget and priorities shaped the verdict. Leave it empty if none were given.
+7. In "criteriaScores", give 5 to 6 criteria that matter for this product category (for example performance, battery, camera, value for money, build quality), each scored 0-10 for both products. Cover any priorities the user gave. Keep the scores consistent with the winner and the overall ratings. Use short criterion names (1-3 words).
 `.trim();
 
     const data = await callGeminiWithFallback(userPrompt);
