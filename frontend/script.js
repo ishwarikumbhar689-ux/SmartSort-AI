@@ -287,7 +287,7 @@ function radarSVG(items){
   const dotsA = items.map((it, i) => { const [x, y] = pt(i, it.a); return `<circle class="radar-dot a" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5"/>`; }).join('');
   const dotsB = items.map((it, i) => { const [x, y] = pt(i, it.b); return `<circle class="radar-dot b" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5"/>`; }).join('');
 
-  return `<svg class="radar-svg" viewBox="0 0 400 340" role="img" aria-label="Radar chart comparing the two products across criteria">
+  return `<svg class="radar-svg" viewBox="0 36 400 276" role="img" aria-label="Radar chart comparing the two products across criteria">
     ${rings}${axes}
     <polygon class="radar-area a" points="${poly(items.map(i => i.a))}"/>
     <polygon class="radar-area b" points="${poly(items.map(i => i.b))}"/>
@@ -320,6 +320,99 @@ function buildCharts(data, nameA, nameB){
       <div class="chart-wrap">${radarSVG(items)}</div>
       <div class="cmp-bars">${bars}</div>
     </div>`;
+}
+
+/* ---------------- Follow-up chat ---------------- */
+let chatHistory = [];
+let chatBusy = false;
+
+function formatAnswer(text){
+  return esc(text)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/^\s*[*-]\s+/gm, '• ')
+    .replace(/\n/g, '<br>');
+}
+
+function addChatMsg(role, html){
+  const box = document.getElementById('chatMsgs');
+  if(!box) return null;
+  const div = document.createElement('div');
+  div.className = 'chat-msg ' + role;
+  div.innerHTML = html;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+async function sendFollowup(question){
+  question = (question || '').trim();
+  if(!question || chatBusy || !currentResult || !currentInputs) return;
+  chatBusy = true;
+
+  const input = document.getElementById('chatInput');
+  const sendBtn = document.getElementById('chatSend');
+  if(input) input.value = '';
+  if(sendBtn) sendBtn.disabled = true;
+
+  addChatMsg('user', esc(question));
+  const pending = addChatMsg('bot pending', 'Thinking…');
+
+  try {
+    const res = await fetch(`${API_BASE}/compare/followup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({
+        question,
+        history: chatHistory,
+        context: {
+          productA: currentInputs.productA,
+          productB: currentInputs.productB,
+          category: currentInputs.category,
+          purpose: currentInputs.purpose,
+          budget: currentInputs.budget,
+          priorities: currentInputs.priorities
+        },
+        result: currentResult
+      })
+    });
+    const data = await readJson(res);
+    if(!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+    if(!data.answer) throw new Error('Empty answer from server.');
+
+    pending.className = 'chat-msg bot';
+    pending.innerHTML = formatAnswer(data.answer);
+    chatHistory.push({ role: 'user', content: question }, { role: 'assistant', content: data.answer });
+    chatHistory = chatHistory.slice(-12);
+  } catch(err){
+    pending.className = 'chat-msg bot error';
+    pending.textContent = err.message || "Couldn't get an answer. Please try again.";
+  } finally {
+    chatBusy = false;
+    if(sendBtn) sendBtn.disabled = false;
+    const box = document.getElementById('chatMsgs');
+    if(box) box.scrollTop = box.scrollHeight;
+  }
+}
+
+function setupChat(){
+  chatHistory = [];
+  chatBusy = false;
+  const form = document.getElementById('chatForm');
+  if(!form) return;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendFollowup(document.getElementById('chatInput').value);
+  });
+  document.querySelectorAll('#chatChips .chip').forEach(chip => {
+    chip.addEventListener('click', () => sendFollowup(chip.getAttribute('data-q')));
+  });
+}
+
+function chatChipsHTML(data){
+  const crit = cleanCriteria(data.criteriaScores).slice(0, 2)
+    .map(c => `Which one has better ${c.criterion.toLowerCase()}?`);
+  const qs = [...crit, 'Is the cheaper one worth it?', 'Are there better alternatives?'].slice(0, 4);
+  return qs.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('');
 }
 
 function renderResults(data){
@@ -447,12 +540,25 @@ function renderResults(data){
       <p style="line-height:1.6;">${esc(data.aiRecommendation)}</p>
     </div>
 
+    <!-- Follow-up chat -->
+    <div class="card chat-card">
+      <div class="block-title">💬 Ask a follow-up</div>
+      <div class="chat-chips" id="chatChips">${chatChipsHTML(data)}</div>
+      <div class="chat-msgs" id="chatMsgs"></div>
+      <form class="chat-form" id="chatForm" autocomplete="off">
+        <input type="text" id="chatInput" maxlength="500" placeholder="e.g. Which one is better for travel?">
+        <button type="submit" class="btn-primary chat-send" id="chatSend">Ask</button>
+      </form>
+    </div>
+
     <!-- Compare Again / Refresh Buttons -->
     <div class="again-row">
      <button type="button" class="btn-primary" id="refreshBtn">🔄 Refresh this comparison</button>
       <button type="button" class="btn-primary" id="againBtn">Compare two more products</button>
     </div>
   `;
+
+  setupChat();
 
   const resultsContent = document.getElementById('resultsContent');
   resultsContent.onclick = (e) => {
