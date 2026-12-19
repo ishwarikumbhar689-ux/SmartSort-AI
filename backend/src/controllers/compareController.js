@@ -42,6 +42,7 @@ const responseSchema = {
       required: ['scoreA', 'scoreB'],
     },
     aiSummary: { type: Type.STRING },
+    verdictNote: { type: Type.STRING },
     prosCons: {
       type: Type.OBJECT,
       properties: {
@@ -97,6 +98,29 @@ const responseSchema = {
   ],
 };
 
+const PRIORITY_LABELS = {
+  price: 'Price / value for money',
+  performance: 'Performance',
+  battery: 'Battery life / durability',
+  camera: 'Camera / display quality',
+  build: 'Build quality & design',
+};
+
+// Accept only known keys, clamp to integers 0-5. Returns null if nothing usable.
+function cleanPriorities(input) {
+  if (!input || typeof input !== 'object') return null;
+  const out = {};
+  for (const key of Object.keys(PRIORITY_LABELS)) {
+    const n = Math.round(Number(input[key]));
+    if (Number.isFinite(n)) out[key] = Math.min(5, Math.max(0, n));
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function cleanText(value, max = 80) {
+  return String(value || '').trim().slice(0, max);
+}
+
 function isBusyError(err) {
   const msg = err?.message || '';
   return err?.status === 503 || /503|overloaded|unavailable|high demand/i.test(msg);
@@ -151,8 +175,8 @@ async function callGeminiWithFallback(prompt) {
 
 // Order-sensitive key: A-vs-B and B-vs-A must NOT share a cache entry,
 // because the result stores scoreA / productA / "Product A" by position.
-function getCacheKey(itemA, itemB, category, purpose) {
-  return [itemA, itemB, category || '', purpose || '']
+function getCacheKey(itemA, itemB, category, purpose, budget, priorities) {
+  return [itemA, itemB, category || '', purpose || '', budget || '', priorities ? JSON.stringify(priorities) : '']
     .map((s) => String(s).toLowerCase().trim())
     .join('::');
 }
@@ -164,16 +188,25 @@ async function compare(req, res) {
     }
 
     const { productA, productB, category, purpose, forceRefresh } = req.body || {};
+    const budget = cleanText(req.body?.budget, 60);
+    const priorities = cleanPriorities(req.body?.priorities);
 
     if (!productA || !productB) {
       return res.status(400).json({ error: 'productA and productB are required.' });
     }
 
-    const cacheKey = getCacheKey(productA, productB, category, purpose);
+    const cacheKey = getCacheKey(productA, productB, category, purpose, budget, priorities);
     if (!forceRefresh && compareCache.has(cacheKey)) {
       console.log(`⚡ [Cache Hit] "${productA}" vs "${productB}"`);
       return res.json(compareCache.get(cacheKey));
     }
+
+    const priorityText = priorities
+      ? 'User Priorities (0-5):\n' +
+        Object.entries(priorities)
+          .map(([k, v]) => `- ${PRIORITY_LABELS[k]}: ${v}`)
+          .join('\n')
+      : 'User Priorities: Not specified';
 
     const userPrompt = `
 You are an expert unbiased shopping assistant comparing two products.
@@ -182,11 +215,16 @@ Product 1 (Product A): ${productA}
 Product 2 (Product B): ${productB}
 Category: ${category || 'General'}
 User Purpose: ${purpose || 'General Use'}
+User Budget: ${budget || 'Not specified'}
+${priorityText}
 
 INSTRUCTIONS:
 1. Provide accurate specs, ratings out of 5.0 (e.g., 4.4, 4.7), pricing in INR (₹) or standard value, pros/cons, and target audiences.
 2. For rating stars in the comparison table, use star emojis (e.g. ⭐⭐⭐⭐⭐ or ⭐⭐⭐⭐).
 3. Evaluate both products neutrally without positional bias.
+4. If a budget is given, prefer the product that fits it, and say clearly if either product goes over budget.
+5. If user priorities are given, weight the scores and the winner by them (5 = very important, 0 = not important). Ignore priorities that do not apply to this product category.
+6. In "verdictNote", write 1-2 sentences explaining how the budget and priorities shaped the verdict. Leave it empty if none were given.
 `.trim();
 
     const data = await callGeminiWithFallback(userPrompt);

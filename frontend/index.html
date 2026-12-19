@@ -81,7 +81,7 @@
     <div class="feature-grid">
       <div class="feature-card">
         <div class="fi"><svg class="icon" viewBox="0 0 24 24"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg></div>
-        <h3>AI-Powered Analysis</h3><p>Claude reads between the spec sheets to judge what actually matters.</p>
+        <h3>AI-Powered Analysis</h3><p>AI reads between the spec sheets to judge what actually matters to you.</p>
       </div>
       <div class="feature-card">
         <div class="fi"><svg class="icon" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></svg></div>
@@ -101,8 +101,8 @@
     <div class="section-title">How it works</div>
     <div class="steps">
       <div class="step"><div class="num">01</div><h4>Enter two products</h4><p>Just names — SmartSort figures out the rest.</p></div>
-      <div class="step"><div class="num">02</div><h4>Pick a category</h4><p>Add an optional purpose so advice fits your use case.</p></div>
-      <div class="step"><div class="num">03</div><h4>Claude analyzes</h4><p>Specs, ratings, and trade-offs get weighed side by side.</p></div>
+      <div class="step"><div class="num">02</div><h4>Set your priorities</h4><p>Add a budget, a purpose, and what matters most to you.</p></div>
+      <div class="step"><div class="num">03</div><h4>AI analyzes</h4><p>Specs, ratings, and trade-offs get weighed side by side.</p></div>
       <div class="step"><div class="num">04</div><h4>Get your verdict</h4><p>A clear winner, plus buying advice you can act on.</p></div>
     </div>
 
@@ -119,7 +119,7 @@
   <div class="wrap">
     <div class="page-header">
       <h2>Let's compare.</h2>
-      <p>Add two products, a category, and — if you like — what you'll actually use it for.</p>
+      <p>Add two products, a category, and — if you like — your budget and what matters most to you.</p>
     </div>
 
     <form class="compare-card" id="compareForm" autocomplete="off">
@@ -164,7 +164,47 @@
           <label for="purpose">Purpose <span style="color:var(--paper-dimmer); font-weight:400;">(optional)</span></label>
           <input type="text" id="purpose" placeholder="e.g. photography, gaming, daily commute">
         </div>
+        <div class="field plain">
+          <label for="budget">Budget <span style="color:var(--paper-dimmer); font-weight:400;">(optional)</span></label>
+          <input type="text" id="budget" placeholder="e.g. under ₹80,000">
+        </div>
       </div>
+
+      <details class="prio-box" id="prioBox">
+        <summary>
+          <span>⚖️ What matters most to you?</span>
+          <span class="hint">optional · tap to open</span>
+        </summary>
+        <div class="prio-body">
+          <label class="prio-toggle">
+            <input type="checkbox" id="usePriorities">
+            Use my priorities for the verdict
+          </label>
+          <div class="prio-grid disabled" id="prioGrid">
+            <div class="prio-row">
+              <label for="prioPrice">Price / value <span class="val" id="valPrice">3</span></label>
+              <input type="range" id="prioPrice" min="0" max="5" step="1" value="3">
+            </div>
+            <div class="prio-row">
+              <label for="prioPerformance">Performance <span class="val" id="valPerformance">3</span></label>
+              <input type="range" id="prioPerformance" min="0" max="5" step="1" value="3">
+            </div>
+            <div class="prio-row">
+              <label for="prioBattery">Battery / durability <span class="val" id="valBattery">3</span></label>
+              <input type="range" id="prioBattery" min="0" max="5" step="1" value="3">
+            </div>
+            <div class="prio-row">
+              <label for="prioCamera">Camera / display quality <span class="val" id="valCamera">3</span></label>
+              <input type="range" id="prioCamera" min="0" max="5" step="1" value="3">
+            </div>
+            <div class="prio-row">
+              <label for="prioBuild">Build &amp; design <span class="val" id="valBuild">3</span></label>
+              <input type="range" id="prioBuild" min="0" max="5" step="1" value="3">
+            </div>
+          </div>
+          <p class="prio-note">0 = not important, 5 = very important. Sliders that don't apply to your category are ignored by the AI.</p>
+        </div>
+      </details>
 
       <div class="compare-actions">
         <button type="submit" class="btn-primary" id="compareBtn">Compare products</button>
@@ -200,7 +240,7 @@
 <!-- ============ HISTORY ============ -->
 <section class="page" id="page-history">
   <div class="wrap">
-    <div class="page-header"><h2>Your history</h2><p>Comparisons you've saved this session — search, revisit, favorite, or remove them.</p></div>
+    <div class="page-header"><h2>Your history</h2><p>Comparisons you've saved — search, revisit, favorite, or remove them. Log in to keep them across visits.</p></div>
     <div class="history-toolbar">
       <input type="text" class="history-search" id="historySearch" placeholder="Search saved comparisons…">
     </div>
@@ -237,7 +277,7 @@
           <div class="stack-badge"><span class="k">Frontend:</span> HTML / CSS / JavaScript</div>
           <div class="stack-badge"><span class="k">Backend:</span> Node.js + Express.js</div>
           <div class="stack-badge"><span class="k">Database:</span> MongoDB</div>
-          <div class="stack-badge"><span class="k">AI:</span> Claude Sonnet API</div>
+          <div class="stack-badge"><span class="k">AI:</span> Google Gemini API</div>
         </div>
       </div>
       <div class="about-section">
@@ -245,9 +285,9 @@
         <div class="workflow-line">
           <span class="wf-step">Open site</span><span class="arrow">→</span>
           <span class="wf-step">Enter products</span><span class="arrow">→</span>
-          <span class="wf-step">Select category / purpose</span><span class="arrow">→</span>
+          <span class="wf-step">Set budget / priorities</span><span class="arrow">→</span>
           <span class="wf-step">Compare</span><span class="arrow">→</span>
-          <span class="wf-step">Claude analyzes</span><span class="arrow">→</span>
+          <span class="wf-step">AI analyzes</span><span class="arrow">→</span>
           <span class="wf-step">Results</span>
         </div>
       </div>
@@ -256,11 +296,11 @@
         <ul class="obj-list">
           <li>Cuts product research from tabs-and-hours to one screen and seconds</li>
           <li>Consistent, structured criteria instead of scattered review opinions</li>
-          <li>Buying advice tailored to a stated purpose, not just generic specs</li>
+          <li>Buying advice tailored to your budget and priorities, not just generic specs</li>
         </ul>
       </div>
       <div class="note-card">
-        <strong>Current build note:</strong> this deployment runs entirely client-side and calls the Claude Sonnet API directly from the browser. History here is session-only (in-memory). Login/registration and persistent, multi-device history need the Node.js + Express + MongoDB backend from the PRD — ask and it can be built as a companion service.
+        <strong>Note:</strong> comparisons are generated by an AI model and specs or prices may be outdated. Always verify details before you buy. Log in to save your history to your account.
       </div>
     </div>
   </div>

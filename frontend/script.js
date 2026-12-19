@@ -131,6 +131,43 @@ const loadingMessages = [
 
 form.addEventListener('submit', (e) => { e.preventDefault(); runComparison(); });
 
+/* ---------------- Priorities (budget + sliders) ---------------- */
+const PRIO_IDS = { price:'prioPrice', performance:'prioPerformance', battery:'prioBattery', camera:'prioCamera', build:'prioBuild' };
+const PRIO_VAL_IDS = { price:'valPrice', performance:'valPerformance', battery:'valBattery', camera:'valCamera', build:'valBuild' };
+const PRIO_LABELS = { price:'Price', performance:'Performance', battery:'Battery', camera:'Camera', build:'Build' };
+const usePrio = document.getElementById('usePriorities');
+const prioGrid = document.getElementById('prioGrid');
+
+usePrio.addEventListener('change', () => prioGrid.classList.toggle('disabled', !usePrio.checked));
+Object.keys(PRIO_IDS).forEach(k => {
+  const el = document.getElementById(PRIO_IDS[k]);
+  el.addEventListener('input', () => { document.getElementById(PRIO_VAL_IDS[k]).textContent = el.value; });
+});
+
+function getPriorities(){
+  if(!usePrio.checked) return null;
+  const out = {};
+  Object.keys(PRIO_IDS).forEach(k => { out[k] = Number(document.getElementById(PRIO_IDS[k]).value); });
+  return out;
+}
+
+function setPriorities(p){
+  if(!p){
+    usePrio.checked = false;
+    prioGrid.classList.add('disabled');
+    return;
+  }
+  usePrio.checked = true;
+  prioGrid.classList.remove('disabled');
+  document.getElementById('prioBox').open = true;
+  Object.keys(PRIO_IDS).forEach(k => {
+    if(p[k] != null){
+      document.getElementById(PRIO_IDS[k]).value = p[k];
+      document.getElementById(PRIO_VAL_IDS[k]).textContent = p[k];
+    }
+  });
+}
+
 async function runComparison(forceRefresh = false){
   if (isComparing) return;
 
@@ -139,6 +176,8 @@ async function runComparison(forceRefresh = false){
   const productB = document.getElementById('productB').value.trim();
   const category = document.getElementById('category').value;
   const purpose = document.getElementById('purpose').value.trim();
+  const budget = document.getElementById('budget').value.trim();
+  const priorities = getPriorities();
   if(!productA || !productB) return;
 
   isComparing = true;
@@ -153,9 +192,9 @@ async function runComparison(forceRefresh = false){
   }, 1300);
 
   try {
-    const data = await fetchComparison(productA, productB, category, purpose, forceRefresh);
+    const data = await fetchComparison(productA, productB, category, purpose, forceRefresh, { budget, priorities });
     currentResult = data;
-    currentInputs = { productA, productB, category, purpose };
+    currentInputs = { productA, productB, category, purpose, budget, priorities };
     renderResults(data);
     navigate('results');
   } catch (err) {
@@ -171,13 +210,13 @@ async function runComparison(forceRefresh = false){
   }
 }
 
-async function fetchComparison(productA, productB, category, purpose, forceRefresh = false){
+async function fetchComparison(productA, productB, category, purpose, forceRefresh = false, extras = {}){
   let response;
   try {
     response = await fetch(`${API_BASE}/compare`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ productA, productB, category, purpose, forceRefresh })
+      body: JSON.stringify({ productA, productB, category, purpose, forceRefresh, budget: extras.budget, priorities: extras.priorities })
     });
   } catch (e) {
     throw new Error("Can't reach the server. Is the backend running?");
@@ -232,6 +271,26 @@ function renderResults(data){
   const bestForA = Array.isArray(data.bestFor?.productA) ? data.bestFor.productA.join(', ') : (data.bestFor?.productA || '');
   const bestForB = Array.isArray(data.bestFor?.productB) ? data.bestFor.productB.join(', ') : (data.bestFor?.productB || '');
 
+  // "Based on your preferences" card
+  const inp = currentInputs || {};
+  const prefParts = [];
+  if (inp.budget) prefParts.push(`Budget: <strong>${esc(inp.budget)}</strong>`);
+  if (inp.purpose) prefParts.push(`Purpose: <strong>${esc(inp.purpose)}</strong>`);
+  if (inp.priorities) {
+    const top = Object.entries(inp.priorities)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `${PRIO_LABELS[k] || k} ${v}/5`);
+    if (top.length) prefParts.push(`Priorities: <strong>${esc(top.join(' · '))}</strong>`);
+  }
+  const prefsHTML = (prefParts.length || data.verdictNote)
+    ? `<div class="card" style="margin-bottom:24px;">
+         <div class="block-title">🎯 Based on your preferences</div>
+         ${prefParts.length ? `<p style="line-height:1.8;">${prefParts.join(' &nbsp;·&nbsp; ')}</p>` : ''}
+         ${data.verdictNote ? `<p style="line-height:1.6; margin-top:8px;">${esc(data.verdictNote)}</p>` : ''}
+       </div>`
+    : '';
+
   document.getElementById('resultsContent').innerHTML = `
     <!-- Verdict / Winner Banner -->
     <div class="verdict">
@@ -243,6 +302,8 @@ function renderResults(data){
         <div class="oscore b"><div class="val">⭐ ${scoreB}</div><div class="lbl">${nameB}</div></div>
       </div>
     </div>
+
+    ${prefsHTML}
 
     <!-- AI Summary -->
     <div class="card">
@@ -313,6 +374,8 @@ function renderResults(data){
       document.getElementById('productA').value = '';
       document.getElementById('productB').value = '';
       document.getElementById('purpose').value = '';
+      document.getElementById('budget').value = '';
+      setPriorities(null);
       navigate('compare');
     }
     if (e.target.id === 'refreshBtn' || e.target.closest('#refreshBtn')) {
@@ -321,6 +384,8 @@ function renderResults(data){
       document.getElementById('productB').value = currentInputs.productB;
       document.getElementById('category').value = currentInputs.category || '';
       document.getElementById('purpose').value = currentInputs.purpose || '';
+      document.getElementById('budget').value = currentInputs.budget || '';
+      setPriorities(currentInputs.priorities || null);
       navigate('compare');
       runComparison(true);
     }
@@ -446,7 +511,7 @@ document.getElementById('saveHistoryBtn').addEventListener('click', async () => 
           category: currentInputs.category,
           purpose: currentInputs.purpose,
           winner: currentResult.winnerBadge?.winnerName || 'Tie',
-          result: currentResult
+          result: { ...currentResult, _inputs: { budget: currentInputs.budget || '', priorities: currentInputs.priorities || null } }
         })
       });
       if(!res.ok){ const d = await readJson(res); throw new Error(d.error || 'Could not save'); }
@@ -518,7 +583,7 @@ async function renderHistory(){
       getId: (h) => h._id,
       open: (h) => {
         currentResult = h.result;
-        currentInputs = { productA: h.productAName, productB: h.productBName, category: h.category, purpose: h.purpose };
+        currentInputs = { productA: h.productAName, productB: h.productBName, category: h.category, purpose: h.purpose, budget: h.result?._inputs?.budget || '', priorities: h.result?._inputs?.priorities || null };
         renderResults(h.result);
         navigate('results');
       },
