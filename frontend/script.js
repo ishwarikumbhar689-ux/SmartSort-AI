@@ -141,7 +141,14 @@ const prioGrid = document.getElementById('prioGrid');
 usePrio.addEventListener('change', () => prioGrid.classList.toggle('disabled', !usePrio.checked));
 Object.keys(PRIO_IDS).forEach(k => {
   const el = document.getElementById(PRIO_IDS[k]);
-  el.addEventListener('input', () => { document.getElementById(PRIO_VAL_IDS[k]).textContent = el.value; });
+  el.addEventListener('input', () => {
+    document.getElementById(PRIO_VAL_IDS[k]).textContent = el.value;
+    // Moving a slider automatically turns priorities on
+    if(!usePrio.checked){
+      usePrio.checked = true;
+      prioGrid.classList.remove('disabled');
+    }
+  });
 });
 
 function getPriorities(){
